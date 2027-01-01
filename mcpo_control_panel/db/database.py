@@ -54,8 +54,8 @@ def get_database_url() -> str:
 DATABASE_URL = get_database_url()
 
 # SQLite-specific connect_args to allow session use from different threads
-# The engine should be created with the dynamically determined DATABASE_URL
-engine = create_engine(DATABASE_URL, echo=True, connect_args={"check_same_thread": False})
+_db_echo = os.getenv("MCPO_MANAGER_DB_ECHO", "").strip().lower() in ("1", "true", "yes")
+engine = create_engine(DATABASE_URL, echo=_db_echo, connect_args={"check_same_thread": False})
 
 def create_db_and_tables():
     """

@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "8083:8083"
+      - "${MCPO_MANAGER_PORT:-8083}:8083"
       - "8000:8000"
     volumes:
       - ./data:/data
@@ -12,5 +12,5 @@ services:
       MCPO_MANAGER_HOST: "0.0.0.0"
       MCPO_MANAGER_PORT: "8083"
       MCPO_MANAGER_DATA_DIR: "/data"
+      MCPO_STARTUP_GRACE_PERIOD_SECONDS: "${MCPO_STARTUP_GRACE_PERIOD_SECONDS:-60}"
     restart: unless-stopped
-    command: ["uv", "run", "python", "-m", "mcpo_control_panel", "--host", "0.0.0.0", "--port", "8083", "--config-dir", "/data"]

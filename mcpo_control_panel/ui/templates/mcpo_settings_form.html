@@ -226,21 +226,29 @@
                     Note: If Manual Configuration Mode is enabled (on main page), ensure the echo server (<code>{{ settings.INTERNAL_ECHO_SERVER_NAME }}</code>) is correctly defined in your JSON for health checks to function.
                 </div>
                 <div class="row">
-                    <div class="input-field col s12 m6">
+                    <div class="input-field col s12 m4">
                         <i class="material-icons prefix">timer</i>
                         <input type="number" id="health_check_interval_seconds" name="health_check_interval_seconds"
                                value="{{ settings.health_check_interval_seconds if settings else 10 }}"
                                required min="5" class="validate">
                         <label for="health_check_interval_seconds">Check Interval (sec)</label>
-                        <span class="helper-text">Check frequency on success (minimum 5 sec).</span>
+                        <span class="helper-text">Check frequency on success (min 5 sec).</span>
                     </div>
-                    <div class="input-field col s12 m6">
+                    <div class="input-field col s12 m4">
                         <i class="material-icons prefix">error_outline</i>
                         <input type="number" id="health_check_failure_attempts" name="health_check_failure_attempts"
                                value="{{ settings.health_check_failure_attempts if settings else 3 }}"
                                required min="1" class="validate">
                         <label for="health_check_failure_attempts">Attempts Before Restart</label>
-                        <span class="helper-text">Consecutive failures before restart (minimum 1).</span>
+                        <span class="helper-text">Consecutive failures before restart (min 1).</span>
+                    </div>
+                    <div class="input-field col s12 m4">
+                        <i class="material-icons prefix">hourglass_top</i>
+                        <input type="number" id="health_check_startup_grace_period_seconds" name="health_check_startup_grace_period_seconds"
+                               value="{{ settings.health_check_startup_grace_period_seconds if settings and settings.health_check_startup_grace_period_seconds is not none else 60 }}"
+                               required min="0" max="3600" class="validate">
+                        <label for="health_check_startup_grace_period_seconds">Startup Grace Period (sec)</label>
+                        <span class="helper-text">Wait after MCPO start before probing (0–3600 sec).</span>
                     </div>
                 </div>
                 <div class="row input-field-with-switch">
@@ -267,7 +275,7 @@
                          </p>
                     </div>
                 </div>
-                <div class="health-check-info grey-text text-lighten-1">
+                <div class="health-check-info blue-grey-text text-darken-2">
                     <i class="material-icons tiny">info_outline</i>
                     <span>The check uses the built-in echo server <code>{{ settings.INTERNAL_ECHO_SERVER_NAME }}</code>. Command: <code>{{ settings.INTERNAL_ECHO_SERVER_COMMAND }} {{ ' '.join(settings.INTERNAL_ECHO_SERVER_ARGS) }}</code>.</span>
                 </div>
@@ -299,6 +307,7 @@
             document.getElementById('health_check_interval_seconds'),
             document.getElementById('health_check_failure_attempts'),
             document.getElementById('health_check_failure_retry_delay_seconds'),
+            document.getElementById('health_check_startup_grace_period_seconds'),
             document.getElementById('auto_restart_on_failure')
         ];
         const useApiKeySwitch = document.getElementById('use_api_key');

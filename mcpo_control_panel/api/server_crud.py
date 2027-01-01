@@ -42,8 +42,9 @@ async def toggle_server(
     definition_read = ServerDefinitionRead.model_validate(updated_definition)
 
     return templates.TemplateResponse(
-        "_server_row.html",
-        {"request": request, "server": definition_read}
+        request=request,
+        name="_server_row.html",
+        context={"server": definition_read},
     )
 
 @router.delete("/{server_id}", status_code=200)

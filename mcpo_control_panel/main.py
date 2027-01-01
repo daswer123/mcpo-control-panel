@@ -2,17 +2,19 @@
 # FILE: mcpo_control_panel/main.py
 # (Lifespan updated for MCPO start/stop, UI router refactored)
 # ================================================
+import asyncio
+import datetime
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Optional, AsyncGenerator
+
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-import os
-from pathlib import Path
-import asyncio
-from typing import Optional, AsyncGenerator
 from sqlmodel import Session
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from .db.database import create_db_and_tables, get_session, engine
 from .ui import routes as ui_router_module  # Imports the aggregator from mcpo_control_panel/ui/routes.py
@@ -137,8 +139,7 @@ except RuntimeError as e:
      logger.error(f"Error mounting static files from '{static_dir_path}': {e}.")
 
 templates = Jinja2Templates(directory=str(templates_dir_path))
-import datetime
-templates.env.globals['now'] = datetime.datetime.utcnow
+templates.env.globals['now'] = lambda: datetime.datetime.now(datetime.timezone.utc)
 
 # Pass templates to routers
 ui_router_module.set_templates_for_ui_routers(templates) # For the aggregated UI router
@@ -152,7 +153,6 @@ app.include_router(server_api_router.router, prefix="/api/servers", tags=["Serve
 logger.info("API routers included.")
 
 # Include UI router and root redirect
-from fastapi.responses import RedirectResponse
 @app.get("/", include_in_schema=False)
 async def read_root_redirect():
     return RedirectResponse(url="/ui")

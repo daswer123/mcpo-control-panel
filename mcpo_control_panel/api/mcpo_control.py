@@ -2,17 +2,16 @@
 # FILE: mcpo_control_panel/api/mcpo_control.py
 # (Handle empty string for manual config content)
 # ================================================
-import logging
 import html
+import json
+import logging
+import os
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request, Body
-from fastapi.responses import HTMLResponse, PlainTextResponse
-from sqlmodel import Session
-from fastapi.templating import Jinja2Templates
-from fastapi import Form
 
-import os 
-import json # Moved import to top
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.templating import Jinja2Templates
+from sqlmodel import Session
 
 from ..db.database import get_session
 from ..services import mcpo_service, config_service
@@ -40,9 +39,10 @@ async def start_mcpo_process(
             error_message = "Failed to generate standard MCPO configuration file."
             logger.error(error_message)
             return templates.TemplateResponse(
-                "_mcpo_status.html",
-                {"request": request, "mcpo_status": mcpo_service.get_mcpo_status(), "message": error_message},
-                status_code=500
+                request=request,
+                name="_mcpo_status.html",
+                context={"mcpo_status": mcpo_service.get_mcpo_status(), "message": error_message},
+                status_code=500,
             )
     else:
         config_service.generate_mcpo_config_file(db, settings)
@@ -51,8 +51,9 @@ async def start_mcpo_process(
     success, message = await mcpo_service.start_mcpo(settings)
     current_status = mcpo_service.get_mcpo_status()
     return templates.TemplateResponse(
-        "_mcpo_status.html",
-        {"request": request, "mcpo_status": current_status, "message": message}
+        request=request,
+        name="_mcpo_status.html",
+        context={"mcpo_status": current_status, "message": message},
     )
 
 
@@ -63,8 +64,9 @@ async def stop_mcpo_process(request: Request):
     success, message = await mcpo_service.stop_mcpo()
     current_status = mcpo_service.get_mcpo_status()
     return templates.TemplateResponse(
-        "_mcpo_status.html",
-        {"request": request, "mcpo_status": current_status, "message": message}
+        request=request,
+        name="_mcpo_status.html",
+        context={"mcpo_status": current_status, "message": message},
     )
 
 
@@ -79,8 +81,9 @@ async def restart_mcpo_process(
     success, message = await mcpo_service.restart_mcpo_process_with_new_config(db, settings)
     current_status = mcpo_service.get_mcpo_status()
     return templates.TemplateResponse(
-        "_mcpo_status.html",
-        {"request": request, "mcpo_status": current_status, "message": message}
+        request=request,
+        name="_mcpo_status.html",
+        context={"mcpo_status": current_status, "message": message},
     )
 
 @router.get("/status", response_class=HTMLResponse)
@@ -89,8 +92,9 @@ async def get_mcpo_process_status_html(request: Request):
     if not templates: raise HTTPException(500, "Templates not configured")
     status = mcpo_service.get_mcpo_status()
     return templates.TemplateResponse(
-        "_mcpo_status.html",
-        {"request": request, "mcpo_status": status}
+        request=request,
+        name="_mcpo_status.html",
+        context={"mcpo_status": status},
     )
 
 @router.get("/logs", response_class=HTMLResponse, name="api_get_logs_html_content")

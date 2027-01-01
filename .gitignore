@@ -1,12 +1,25 @@
-code.txt
-collect_data.py
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+
+# Local runtime data & secrets
+.env
+data/
+mcpo_manager_data/
 mcp_generated_config.json
 mcp_manager_data.db
 mcpo_manager.log
 mcpo_manager_settings.json
 mcpo_process.pid
-*.pyc
 uv.lock
-mcpo_manager_data
-/mcpo_control_panel.egg-info
+
+# Scratch files
+code.txt
+collect_data.py
 data.json

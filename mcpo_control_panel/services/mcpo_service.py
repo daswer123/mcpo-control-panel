@@ -3,16 +3,17 @@
 # (Refactored: No PID files, direct process object management)
 # ================================================
 import asyncio
+import contextlib
+import json
 import logging
 import os
-import signal
+import shutil
 import sys
-import subprocess # Keep for DEVNULL etc.
+import time
+from pathlib import Path
 from typing import Optional, Tuple, List, Dict, Any, Callable
 import httpx
 from sqlmodel import Session as SQLModelSession
-import contextlib
-from pathlib import Path
 
 from ..models.mcpo_settings import McpoSettings
 from .config_service import load_mcpo_settings, generate_mcpo_config_file, get_server_definitions
@@ -24,10 +25,28 @@ logger = logging.getLogger(__name__)
 # Holds the reference to the running asyncio.subprocess.Process object
 _mcpo_process: Optional[asyncio.subprocess.Process] = None
 _mcpo_log_file_handle: Optional[Any] = None # To hold the open log file handle
+_mcpo_started_at: Optional[float] = None # Monotonic timestamp of the latest successful start
 
 # --- Health Check State ---
 _health_check_failure_counter = 0
 _mcpo_manual_operation_in_progress = False # Flag for manual start/stop/restart
+
+
+def _resolve_data_file_path(path_str: str) -> Path:
+    """Resolve relative config/log filenames against the manager data directory."""
+    p = Path(path_str)
+    if p.is_absolute():
+        return p
+    return _get_data_dir_path() / p
+
+
+def _resolve_mcpo_executable() -> str:
+    """Prefer the mcpo binary next to the current Python interpreter, falling back to PATH."""
+    exe_name = "mcpo.exe" if sys.platform == "win32" else "mcpo"
+    sibling = Path(sys.executable).parent / exe_name
+    if sibling.is_file():
+        return str(sibling)
+    return shutil.which("mcpo") or "mcpo"
 
 # --- Helper to get data directory ---
 def _get_data_dir_path() -> Path:
@@ -58,7 +77,7 @@ def _close_log_file_handle():
 
 async def start_mcpo(settings: McpoSettings) -> Tuple[bool, str]:
     """Asynchronously starts the MCPO process if it's not already running."""
-    global _mcpo_process, _mcpo_log_file_handle, _mcpo_manual_operation_in_progress, _health_check_failure_counter
+    global _mcpo_process, _mcpo_log_file_handle, _mcpo_manual_operation_in_progress, _health_check_failure_counter, _mcpo_started_at
 
     # if _mcpo_manual_operation_in_progress:
     #     logger.warning("Attempted to start MCPO during another management operation. Aborted.")
@@ -73,17 +92,17 @@ async def start_mcpo(settings: McpoSettings) -> Tuple[bool, str]:
             return False, msg # Not an error, just already running
 
         # Check config file existence before starting
-        config_path = Path(settings.config_file_path)
+        config_path = _resolve_data_file_path(settings.config_file_path)
         if not config_path.is_file():
             config_path.parent.mkdir(parents=True, exist_ok=True)
             if not config_path.is_file():
-                 msg = f"MCPO configuration file not found: {settings.config_file_path}. Cannot start."
+                 msg = f"MCPO configuration file not found: {config_path}. Cannot start."
                  logger.error(msg)
                  return False, msg
 
-        logger.info(f"Attempting to start mcpo with settings: port={settings.port}, config='{settings.config_file_path}'...")
+        logger.info(f"Attempting to start mcpo with settings: port={settings.port}, config='{config_path}'...")
 
-        command = ["mcpo", "--port", str(settings.port), "--config", settings.config_file_path]
+        command = [_resolve_mcpo_executable(), "--port", str(settings.port), "--config", str(config_path)]
         if settings.use_api_key and settings.api_key:
             command.extend(["--api-key", settings.api_key])
 
@@ -94,17 +113,16 @@ async def start_mcpo(settings: McpoSettings) -> Tuple[bool, str]:
         # Prepare log file redirection
         _close_log_file_handle() # Ensure previous handle is closed
         if settings.log_file_path:
+            resolved_log_path = _resolve_data_file_path(settings.log_file_path)
             try:
-                log_dir = os.path.dirname(settings.log_file_path)
-                if log_dir:
-                    Path(log_dir).mkdir(parents=True, exist_ok=True)
+                resolved_log_path.parent.mkdir(parents=True, exist_ok=True)
                 # Use 'a' mode, line buffering
-                _mcpo_log_file_handle = open(settings.log_file_path, 'a', buffering=1, encoding='utf-8', errors='ignore')
+                _mcpo_log_file_handle = open(resolved_log_path, 'a', buffering=1, encoding='utf-8', errors='ignore')
                 stdout_redir = _mcpo_log_file_handle
                 stderr_redir = _mcpo_log_file_handle
-                logger.info(f"MCPO stdout/stderr will be redirected to {settings.log_file_path}")
+                logger.info(f"MCPO stdout/stderr will be redirected to {resolved_log_path}")
             except Exception as e:
-                logger.error(f"Failed to open log file '{settings.log_file_path}': {e}. Output will be redirected to DEVNULL.", exc_info=True)
+                logger.error(f"Failed to open log file '{resolved_log_path}': {e}. Output will be redirected to DEVNULL.", exc_info=True)
                 _close_log_file_handle() # Close if partially opened
                 stdout_redir = asyncio.subprocess.DEVNULL
                 stderr_redir = asyncio.subprocess.DEVNULL
@@ -139,6 +157,7 @@ async def start_mcpo(settings: McpoSettings) -> Tuple[bool, str]:
 
             msg = f"MCPO process successfully started. PID: {_mcpo_process.pid}."
             logger.info(msg)
+            _mcpo_started_at = time.monotonic()
             _health_check_failure_counter = 0 # Reset health check failures
             return True, msg
 
@@ -146,8 +165,9 @@ async def start_mcpo(settings: McpoSettings) -> Tuple[bool, str]:
             msg = "Error starting mcpo: 'mcpo' command not found. Ensure mcpo is installed and in PATH."
             logger.error(msg)
             _mcpo_process = None
+            _mcpo_started_at = None
             _close_log_file_handle()
-            return None, msg
+            return False, msg
         except PermissionError as e:
             msg = f"Error starting mcpo: Permission denied executing command or accessing CWD ({process_cwd}). Error: {e}"
             logger.error(msg)
@@ -167,7 +187,7 @@ async def start_mcpo(settings: McpoSettings) -> Tuple[bool, str]:
 
 async def stop_mcpo() -> Tuple[bool, str]:
     """Asynchronously stops the MCPO process using the stored process object."""
-    global _mcpo_process, _mcpo_manual_operation_in_progress
+    global _mcpo_process, _mcpo_manual_operation_in_progress, _mcpo_started_at
 
     # if _mcpo_manual_operation_in_progress:
     #     logger.warning("Attempted to stop MCPO during another management operation. Aborted.")
@@ -196,7 +216,7 @@ async def stop_mcpo() -> Tuple[bool, str]:
 
             # 2. Wait gracefully with timeout
             try:
-                await asyncio.wait_for(process_to_stop.wait(), timeout=2.0)
+                await asyncio.wait_for(process_to_stop.wait(), timeout=5.0)
                 final_message = f"MCPO process (PID: {pid}) stopped successfully via SIGTERM (return code: {process_to_stop.returncode})."
                 logger.info(final_message)
                 stop_successful = True
@@ -236,6 +256,7 @@ async def stop_mcpo() -> Tuple[bool, str]:
 
         # Clean up reference and log handle regardless of precise success/failure after attempts
         _mcpo_process = None
+        _mcpo_started_at = None
         _close_log_file_handle()
         return stop_successful, final_message
 
@@ -349,9 +370,11 @@ async def get_mcpo_logs(lines: int = 100, log_file_path: Optional[str] = None) -
     if not actual_log_path:
         logger.warning("Attempted to read MCPO logs, but log file path is not configured.")
         return ["Error: Log file path is not configured."]
-    if not os.path.exists(actual_log_path):
-        logger.warning(f"Attempted to read MCPO logs, but file not found: {actual_log_path}")
-        return [f"Error: Log file not found at path: {actual_log_path}"]
+    resolved_log_path = str(_resolve_data_file_path(actual_log_path))
+    if not os.path.exists(resolved_log_path):
+        logger.warning(f"Attempted to read MCPO logs, but file not found: {resolved_log_path}")
+        return [f"Error: Log file not found at path: {resolved_log_path}"]
+    actual_log_path = resolved_log_path
 
     try:
         from collections import deque
@@ -514,11 +537,10 @@ async def get_async_db_session(engine_to_use=engine):
 
 async def run_health_check_loop_async(get_db_session_func: Callable):
     """Asynchronous loop for periodic MCPO health checks."""
-    # This loop remains largely the same, but relies on the new get_mcpo_status
-    global _health_check_failure_counter, _mcpo_manual_operation_in_progress
+    global _health_check_failure_counter, _mcpo_manual_operation_in_progress, _mcpo_started_at
     logger.info("Starting background MCPO health check loop...")
 
-    await asyncio.sleep(10) # Initial delay
+    await asyncio.sleep(2) # Brief initial yield before loop begins
 
     while True:
         try:
@@ -535,26 +557,35 @@ async def run_health_check_loop_async(get_db_session_func: Callable):
             await asyncio.sleep(settings.health_check_interval_seconds)
             continue
 
-        # if _mcpo_manual_operation_in_progress:
-        #     logger.info("Health Check: Manual MCPO management detected, skipping check.")
-        #     await asyncio.sleep(max(1, settings.health_check_failure_retry_delay_seconds // 2))
-        #     continue
+        if _mcpo_manual_operation_in_progress:
+            logger.debug("Health Check: MCPO management operation in progress, skipping check.")
+            await asyncio.sleep(max(1, settings.health_check_failure_retry_delay_seconds // 2))
+            continue
 
         # Use the updated status check (no more ERROR state from PID files)
         mcpo_status = get_mcpo_status()
         if mcpo_status != "RUNNING":
             logger.warning(f"Health Check: MCPO process not running (status: {mcpo_status}). Skipping HTTP check.")
-            # Only increment counter if the process is considered unhealthy by the health check itself
-            # If status is STOPPED, reset the counter
             if mcpo_status == "STOPPED" and _health_check_failure_counter > 0:
-                 logger.info(f"Health Check: MCPO stopped, resetting failure counter.")
+                 logger.info("Health Check: MCPO stopped, resetting failure counter.")
                  _health_check_failure_counter = 0
-            # Note: The 'ERROR' status is gone, so we don't handle it here anymore.
-            # If the process reference exists but has exited (now reported as STOPPED),
-            # the health check failure handler might trigger a restart if configured.
 
             await asyncio.sleep(settings.health_check_interval_seconds)
             continue
+
+        # Respect startup grace period so slow MCP servers finish initializing before health probes begin
+        grace_period = settings.health_check_startup_grace_period_seconds
+        if _mcpo_started_at is not None and grace_period > 0:
+            elapsed = time.monotonic() - _mcpo_started_at
+            if elapsed < grace_period:
+                remaining = grace_period - elapsed
+                sleep_for = min(remaining, float(settings.health_check_interval_seconds))
+                logger.info(
+                    f"Health Check: MCPO in startup grace period ({elapsed:.1f}s/{grace_period}s elapsed). "
+                    f"Waiting {sleep_for:.1f}s before probing."
+                )
+                await asyncio.sleep(max(0.5, sleep_for))
+                continue
 
         # Validate internal echo server settings
         if not settings.INTERNAL_ECHO_SERVER_NAME or not settings.INTERNAL_ECHO_TOOL_PATH:

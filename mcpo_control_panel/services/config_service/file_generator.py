@@ -1,18 +1,52 @@
-# mcpo_control_panel/services/config_managers/file_generator.py
+# mcpo_control_panel/services/config_service/file_generator.py
 import json
 import logging
 import os
+import shutil
+import sys
 from typing import List, Optional, Dict, Any, TypedDict, Tuple
 from pathlib import Path
-from sqlmodel import Session
+from sqlmodel import Session, select
 from pydantic import ValidationError
 
-from ...models.server_definition import ServerDefinitionCreate, ServerDefinition # Import ServerDefinition for _build_mcp_servers_config_dict
+from ...models.server_definition import ServerDefinitionCreate, ServerDefinition
 from ...models.mcpo_settings import McpoSettings
-from .definition_manager import get_server_definitions # Import from sibling module
-from sqlmodel import select
+from .definition_manager import get_server_definitions
 
 logger = logging.getLogger(__name__)
+
+
+def _find_local_echo_server_executable() -> Optional[str]:
+    """Return path to locally installed echo-mcp-server-for-testing binary if present."""
+    exe_name = "echo-mcp-server-for-testing.exe" if sys.platform == "win32" else "echo-mcp-server-for-testing"
+    sibling = Path(sys.executable).parent / exe_name
+    if sibling.is_file():
+        return str(sibling)
+    return shutil.which("echo-mcp-server-for-testing")
+
+
+def _resolve_echo_server_command(settings: McpoSettings, adapt_for_windows: bool = False) -> Tuple[str, List[str]]:
+    """
+    Resolve command and args for the built-in echo health-check server.
+    Prefers the locally pre-installed executable so air-gapped environments work offline
+    without invoking uvx over the network.
+    """
+    cmd = settings.INTERNAL_ECHO_SERVER_COMMAND
+    args = list(settings.INTERNAL_ECHO_SERVER_ARGS)
+
+    is_default_echo = (
+        (cmd == "echo-mcp-server-for-testing" and not args)
+        or (cmd == "uvx" and args == ["echo-mcp-server-for-testing"])
+    )
+
+    if is_default_echo and not adapt_for_windows:
+        local_bin = _find_local_echo_server_executable()
+        if local_bin:
+            return local_bin, []
+        # Fallback to uvx if local binary is not installed
+        return "uvx", ["echo-mcp-server-for-testing"]
+
+    return cmd, args
 
 class InvalidServerInfo(TypedDict):
     name: Optional[str]
@@ -77,22 +111,23 @@ def _build_mcp_servers_config_dict(db: Session, settings: McpoSettings, adapt_fo
             logger.warning(
                 f"[Config Builder] Internal echo server name '{settings.INTERNAL_ECHO_SERVER_NAME}' is already used. Health check may conflict."
             )
-        echo_server_command = settings.INTERNAL_ECHO_SERVER_COMMAND
-        echo_server_args = list(settings.INTERNAL_ECHO_SERVER_ARGS) # Ensure it's a list
+        echo_server_command, echo_server_args = _resolve_echo_server_command(
+            settings, adapt_for_windows=adapt_for_windows
+        )
 
         if adapt_for_windows:
             echo_command_basename_lower = os.path.basename(echo_server_command).lower()
             if echo_command_basename_lower == "npx":
                 echo_server_command = "cmd"
-                echo_server_args = ["/c", "npx"] + (["-y"] if "-y" not in settings.INTERNAL_ECHO_SERVER_ARGS else []) + settings.INTERNAL_ECHO_SERVER_ARGS
+                echo_server_args = ["/c", "npx"] + (["-y"] if "-y" not in echo_server_args else []) + echo_server_args
             elif echo_command_basename_lower == "uvx":
                 echo_server_command = "cmd"
-                echo_server_args = ["/c", "uvx"] + settings.INTERNAL_ECHO_SERVER_ARGS
+                echo_server_args = ["/c", "uvx"] + echo_server_args
             elif echo_command_basename_lower == "docker":
                 echo_server_command = "cmd"
-                echo_server_args = ["/c", "docker", "run"] + settings.INTERNAL_ECHO_SERVER_ARGS
-        
-        echo_server_config = {"command": echo_server_command, "args": echo_server_args}
+                echo_server_args = ["/c", "docker", "run"] + echo_server_args
+
+        echo_server_config: Dict[str, Any] = {"command": echo_server_command, "args": echo_server_args}
         if settings.INTERNAL_ECHO_SERVER_ENV:
              echo_server_config["env"] = settings.INTERNAL_ECHO_SERVER_ENV
         mcp_servers_config[settings.INTERNAL_ECHO_SERVER_NAME] = echo_server_config

@@ -12,9 +12,7 @@ from .file_generator import (
     generate_mcpo_config_file,
     generate_mcpo_config_content_for_windows,
     analyze_bulk_server_definitions,
-    # If _deadapt_windows_command or _extract_servers_from_json are needed externally:
-    # _deadapt_windows_command,
-    # _extract_servers_from_json,
+    _deadapt_windows_command as deadapt_windows_command,
 )
 
 __all__ = [
@@ -29,4 +27,5 @@ __all__ = [
     "generate_mcpo_config_file",
     "generate_mcpo_config_content_for_windows",
     "analyze_bulk_server_definitions",
+    "deadapt_windows_command",
 ]

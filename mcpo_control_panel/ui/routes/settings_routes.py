@@ -1,34 +1,39 @@
-# mcpo_control_panel/ui/routers/settings_routes.py
+# mcpo_control_panel/ui/routes/settings_routes.py
 import logging
 from typing import Optional
-from fastapi import APIRouter, Request, Depends, Form, HTTPException
+from fastapi import APIRouter, Request, Form, HTTPException
+from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 
 from ...services import config_service
 from ...models.mcpo_settings import McpoSettings
-from pydantic import ValidationError
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-templates: Optional[Jinja2Templates] = None 
+templates: Optional[Jinja2Templates] = None
 
 def set_templates_for_settings_routes(jinja_templates: Jinja2Templates):
     global templates
     templates = jinja_templates
 
-@router.get("/settings", response_class="HTMLResponse", name="ui_edit_mcpo_settings_form")
+@router.get("/settings", response_class=HTMLResponse, name="ui_edit_mcpo_settings_form")
 async def get_mcpo_settings_form(request: Request):
     if not templates:
         raise HTTPException(status_code=500, detail="Templates not configured for settings routes")
     settings = config_service.load_mcpo_settings()
-    return templates.TemplateResponse("mcpo_settings_form.html", {
-        "request": request,
-        "settings": settings.model_dump(), # Pass current settings for display
-        "error": None,
-        "success": None
-    })
+    return templates.TemplateResponse(
+        request=request,
+        name="mcpo_settings_form.html",
+        context={
+            "settings": settings.model_dump(),
+            "mcpo_settings": settings,
+            "error": None,
+            "success": None,
+        },
+    )
 
-@router.post("/settings", name="ui_update_mcpo_settings")
+@router.post("/settings", response_class=HTMLResponse, name="ui_update_mcpo_settings")
 async def handle_update_mcpo_settings_form(
     request: Request,
     port: int = Form(...),
@@ -43,8 +48,8 @@ async def handle_update_mcpo_settings_form(
     health_check_interval_seconds: Optional[int] = Form(None),
     health_check_failure_attempts: Optional[int] = Form(None),
     health_check_failure_retry_delay_seconds: Optional[int] = Form(None),
-    auto_restart_on_failure: bool = Form(False)
-    # manual_config_mode_enabled is NOT taken from this form anymore
+    health_check_startup_grace_period_seconds: Optional[int] = Form(None),
+    auto_restart_on_failure: bool = Form(False),
 ):
     if not templates:
         raise HTTPException(status_code=500, detail="Templates not configured for settings routes")
@@ -53,10 +58,9 @@ async def handle_update_mcpo_settings_form(
     error_msg: Optional[str] = None
     success_msg: Optional[str] = None
 
-    # Load current settings to preserve manual_config_mode_enabled and provide defaults
     current_settings = config_service.load_mcpo_settings()
 
-    form_data_to_display = { # This will be updated with validated data if successful
+    form_data_to_display = {
         "port": port,
         "public_base_url": public_base_url,
         "api_key": api_key,
@@ -69,21 +73,31 @@ async def handle_update_mcpo_settings_form(
         "health_check_interval_seconds": health_check_interval_seconds,
         "health_check_failure_attempts": health_check_failure_attempts,
         "health_check_failure_retry_delay_seconds": health_check_failure_retry_delay_seconds,
+        "health_check_startup_grace_period_seconds": (
+            health_check_startup_grace_period_seconds
+            if health_check_startup_grace_period_seconds is not None
+            else current_settings.health_check_startup_grace_period_seconds
+        ),
         "auto_restart_on_failure": auto_restart_on_failure,
-        "manual_config_mode_enabled": current_settings.manual_config_mode_enabled # Preserve this
+        "manual_config_mode_enabled": current_settings.manual_config_mode_enabled,
+        "root_path": current_settings.root_path,
+        "INTERNAL_ECHO_SERVER_NAME": current_settings.INTERNAL_ECHO_SERVER_NAME,
+        "INTERNAL_ECHO_SERVER_COMMAND": current_settings.INTERNAL_ECHO_SERVER_COMMAND,
+        "INTERNAL_ECHO_SERVER_ARGS": current_settings.INTERNAL_ECHO_SERVER_ARGS,
     }
 
+    updated_settings_obj = current_settings
     try:
         clean_api_key = api_key if api_key and api_key.strip() else None
         clean_log_file_path = log_file_path if log_file_path and log_file_path.strip() else None
         clean_public_base_url = public_base_url if public_base_url and public_base_url.strip() else None
-        
+
         model_defaults = McpoSettings.model_fields
 
         hc_interval = health_check_interval_seconds
         if health_check_interval_seconds is None or not health_check_enabled:
             hc_interval = model_defaults['health_check_interval_seconds'].default
-        
+
         hc_attempts = health_check_failure_attempts
         if health_check_failure_attempts is None or not health_check_enabled:
             hc_attempts = model_defaults['health_check_failure_attempts'].default
@@ -91,7 +105,11 @@ async def handle_update_mcpo_settings_form(
         hc_retry_delay = health_check_failure_retry_delay_seconds
         if health_check_failure_retry_delay_seconds is None or not health_check_enabled:
             hc_retry_delay = model_defaults['health_check_failure_retry_delay_seconds'].default
-            
+
+        hc_grace_period = health_check_startup_grace_period_seconds
+        if hc_grace_period is None or not health_check_enabled:
+            hc_grace_period = current_settings.health_check_startup_grace_period_seconds
+
         current_auto_restart = auto_restart_on_failure
         if not health_check_enabled:
             current_auto_restart = model_defaults['auto_restart_on_failure'].default
@@ -109,15 +127,17 @@ async def handle_update_mcpo_settings_form(
             health_check_interval_seconds=hc_interval,
             health_check_failure_attempts=hc_attempts,
             health_check_failure_retry_delay_seconds=hc_retry_delay,
+            health_check_startup_grace_period_seconds=hc_grace_period,
             auto_restart_on_failure=current_auto_restart,
-            # Preserve the manual_config_mode_enabled from currently loaded settings
-            manual_config_mode_enabled=current_settings.manual_config_mode_enabled
+            manual_config_mode_enabled=current_settings.manual_config_mode_enabled,
+            root_path=current_settings.root_path,
         )
 
         if config_service.save_mcpo_settings(settings_for_validation):
             success_msg = "MCPO settings successfully updated."
             logger.info(success_msg)
-            form_data_to_display = settings_for_validation.model_dump() # Display the newly saved data
+            form_data_to_display = settings_for_validation.model_dump()
+            updated_settings_obj = settings_for_validation
         else:
             error_msg = "Failed to save MCPO settings."
             logger.error(error_msg)
@@ -134,6 +154,12 @@ async def handle_update_mcpo_settings_form(
         error_msg = f"An unexpected error occurred: {str(e)}"
 
     return templates.TemplateResponse(
-        "mcpo_settings_form.html",
-        {"request": request, "settings": form_data_to_display, "error": error_msg, "success": success_msg}
+        request=request,
+        name="mcpo_settings_form.html",
+        context={
+            "settings": form_data_to_display,
+            "mcpo_settings": updated_settings_obj,
+            "error": error_msg,
+            "success": success_msg,
+        },
     )

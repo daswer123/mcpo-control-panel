@@ -15,19 +15,19 @@
 </head>
 <body>
     <nav class="blue-grey darken-3">
-        <div class="nav-wrapper container">
-            <a href="{{ url_for('ui_root') }}" class="brand-logo" style="font-size: 1.6rem;">
+        <div class="nav-wrapper" style="padding: 0 24px;">
+            <a href="{{ url_for('ui_root') }}" class="brand-logo" style="font-size: 1.45rem; white-space: nowrap;">
                 <i class="material-icons left" style="margin-right: 8px;">settings_input_component</i>MCP Manager
             </a>
             <a href="#" data-target="mobile-nav" class="sidenav-trigger"><i class="material-icons">menu</i></a>
 
             <ul class="right hide-on-med-and-down">
-                <li><a href="{{ url_for('ui_root') }}"><i class="material-icons left">list</i>Servers & Control</a></li>
-                <li><a href="{{ url_for('ui_tools') }}"><i class="material-icons left">widgets</i>Available Tools</a></li>
-                <li><a href="{{ url_for('ui_logs') }}"><i class="material-icons left">dvr</i>MCPO Logs</a></li>
-                <li><a href="{{ url_for('ui_edit_mcpo_settings_form') }}"><i class="material-icons left">settings</i>MCPO Settings</a></li>
+                <li><a href="{{ url_for('ui_root') }}" style="padding: 0 12px;"><i class="material-icons left" style="margin-right: 6px;">list</i>Servers & Control</a></li>
+                <li><a href="{{ url_for('ui_tools') }}" style="padding: 0 12px;"><i class="material-icons left" style="margin-right: 6px;">widgets</i>Available Tools</a></li>
+                <li><a href="{{ url_for('ui_logs') }}" style="padding: 0 12px;"><i class="material-icons left" style="margin-right: 6px;">dvr</i>MCPO Logs</a></li>
+                <li><a href="{{ url_for('ui_edit_mcpo_settings_form') }}" style="padding: 0 12px;"><i class="material-icons left" style="margin-right: 6px;">settings</i>MCPO Settings</a></li>
                 {% if mcpo_settings and not mcpo_settings.manual_config_mode_enabled %}
-                <li><a href="{{ url_for('ui_add_servers_form') }}"><i class="material-icons left">add_circle_outline</i>Add Servers</a></li>
+                <li><a href="{{ url_for('ui_add_servers_form') }}" style="padding: 0 12px;"><i class="material-icons left" style="margin-right: 6px;">add_circle_outline</i>Add Servers</a></li>
                 {% endif %}
             </ul>
         </div>

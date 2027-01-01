@@ -1,7 +1,7 @@
 # ================================================
 # FILE: mcpo_control_panel/models/mcpo_settings.py
 # ================================================
-from pydantic import BaseModel, Field, field_validator, PositiveInt, HttpUrl
+from pydantic import BaseModel, Field, field_validator, PositiveInt
 from typing import Optional, List, Dict
 import os
 from urllib.parse import urlparse
@@ -9,6 +9,16 @@ from pathlib import Path
 
 def _get_default_data_dir_for_settings() -> Path:
     return Path(os.getenv("MCPO_MANAGER_DATA_DIR_EFFECTIVE", Path.home() / ".mcpo_manager_data"))
+
+def _get_default_startup_grace_period() -> int:
+    raw = os.getenv("MCPO_STARTUP_GRACE_PERIOD_SECONDS", "60").strip()
+    try:
+        value = int(raw)
+        if 0 <= value <= 3600:
+            return value
+    except ValueError:
+        pass
+    return 60
 
 class McpoSettings(BaseModel):
     """Model for storing mcpo and UI manager settings."""
@@ -53,6 +63,10 @@ class McpoSettings(BaseModel):
     health_check_failure_retry_delay_seconds: PositiveInt = Field(
         default=5,
         description="Delay between failed check attempts (in seconds, min: 1)"
+    )
+    health_check_startup_grace_period_seconds: int = Field(
+        default_factory=_get_default_startup_grace_period,
+        description="Seconds to wait after starting MCPO before running health checks (0-3600). Can be overridden via MCPO_STARTUP_GRACE_PERIOD_SECONDS."
     )
     auto_restart_on_failure: bool = Field(
         default=True,
@@ -104,6 +118,13 @@ class McpoSettings(BaseModel):
             raise ValueError('Delay between failed checks must be at least 1 second.')
         return value
 
+    @field_validator('health_check_startup_grace_period_seconds')
+    @classmethod
+    def check_health_startup_grace_period(cls, value: int) -> int:
+        if not (0 <= value <= 3600):
+            raise ValueError('Startup grace period must be between 0 and 3600 seconds.')
+        return value
+
     @field_validator('public_base_url')
     @classmethod
     def check_public_base_url(cls, value: Optional[str]) -> Optional[str]:
@@ -124,8 +145,8 @@ class McpoSettings(BaseModel):
         return cleaned_value
 
     INTERNAL_ECHO_SERVER_NAME: str = "echo-mcp-server-for-testing"
-    INTERNAL_ECHO_SERVER_COMMAND: str = "uvx"
-    INTERNAL_ECHO_SERVER_ARGS: List[str] = ["echo-mcp-server-for-testing"]
+    INTERNAL_ECHO_SERVER_COMMAND: str = "echo-mcp-server-for-testing"
+    INTERNAL_ECHO_SERVER_ARGS: List[str] = []
     INTERNAL_ECHO_SERVER_ENV: Dict[str, str] = {"MCP_MANAGER_HEALTH_CHECK": "true"}
     INTERNAL_ECHO_TOOL_PATH: str = "/echo_tool"
     INTERNAL_ECHO_PAYLOAD: Dict[str, str] = {"message": "mcp_manager_health_check_ping"}

@@ -1,9 +1,8 @@
-# mcpo_control_panel/ui/routers/main_ui_routes.py
-import html
-import logging
+# mcpo_control_panel/ui/routes/main_ui_routes.py
 import json
+import logging
 import os
-from typing import Optional, Dict, Any, List, Tuple
+from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request, Depends, Form, HTTPException
@@ -27,29 +26,6 @@ def set_templates_for_main_ui_routes(jinja_templates: Jinja2Templates):
     global templates
     templates = jinja_templates
 
-def _deadapt_windows_command(command: Optional[str], args: List[str]) -> Tuple[Optional[str], List[str]]:
-    if command == "cmd" and args and args[0].lower() == "/c" and len(args) > 1:
-        executable = args[1].lower()
-        if executable == "npx":
-            args_start_index = 2
-            if len(args) > 2 and args[2] == "-y":
-                args_start_index = 3
-            new_command = "npx"
-            new_args = args[args_start_index:]
-            return new_command, new_args
-        elif executable == "uvx":
-            new_command = "uvx"
-            new_args = args[2:]
-            return new_command, new_args
-        elif executable == "docker":
-            new_command = "docker"
-            if len(args) > 2 and args[2].lower() == "run":
-                 new_args = args[3:]
-            else:
-                 new_args = args[2:]
-            return new_command, new_args
-    return command, args
-
 @router.get("/", response_class=HTMLResponse, name="ui_root")
 async def get_index_page(
     request: Request,
@@ -69,8 +45,9 @@ async def get_index_page(
     mcpo_settings = config_service.load_mcpo_settings()
 
     return templates.TemplateResponse(
-        "index.html", {
-            "request": request,
+        request=request,
+        name="index.html",
+        context={
             "server_definitions": definitions_read,
             "mcpo_status": current_mcpo_status,
             "mcpo_settings": mcpo_settings,
@@ -79,7 +56,8 @@ async def get_index_page(
             "update_success_msg": update_success,
             "bulk_error_msg": bulk_error,
             "bulk_info_msg": bulk_info,
-        })
+        },
+    )
 
 @router.get("/tools", response_class=HTMLResponse, name="ui_tools")
 async def get_tools_page(request: Request, db: Session = Depends(get_session)):
@@ -99,12 +77,14 @@ async def get_tools_page(request: Request, db: Session = Depends(get_session)):
         tools_data = {"status": "ERROR", "servers": {}, "base_url_for_links": f"http://127.0.0.1:{mcpo_settings.port}"}
 
     return templates.TemplateResponse(
-        "tools.html", {
-            "request": request,
+        request=request,
+        name="tools.html",
+        context={
             "tools_data": tools_data,
             "error_message": error_message,
-            "mcpo_settings": mcpo_settings # Pass settings for base.html
-        })
+            "mcpo_settings": mcpo_settings,
+        },
+    )
 
 def get_mcpo_settings_dependency_for_logs() -> McpoSettings:
      return config_service.load_mcpo_settings()
@@ -126,11 +106,14 @@ async def show_logs_page(
     else:
         logger.info("Log file path is not configured.")
 
-    return templates.TemplateResponse("logs.html", {
-        "request": request,
-        "mcpo_settings": settings, # settings is already mcpo_settings here
-        "log_file_path_exists": log_file_path_exists
-    })
+    return templates.TemplateResponse(
+        request=request,
+        name="logs.html",
+        context={
+            "mcpo_settings": settings,
+            "log_file_path_exists": log_file_path_exists,
+        },
+    )
 
 @router.get("/servers/{server_id}/edit", response_class=HTMLResponse, name="ui_edit_server_form")
 async def get_edit_server_form(request: Request, server_id: int, db: Session = Depends(get_session)):
@@ -147,16 +130,19 @@ async def get_edit_server_form(request: Request, server_id: int, db: Session = D
     form_title = f"Editing '{definition_data.get('name', '')}'"
     submit_button_text = "Update Definition"
     
-    return templates.TemplateResponse("edit_server_page.html", {
-        "request": request,
-        "action_url": action_url,
-        "submit_button_text": submit_button_text,
-        "server_data": definition_data,
-        "form_title": form_title,
-        "is_add_form": False,
-        "cancel_url": request.url_for("ui_root"),
-        "mcpo_settings": mcpo_settings # Pass settings for base.html
-    })
+    return templates.TemplateResponse(
+        request=request,
+        name="edit_server_page.html",
+        context={
+            "action_url": action_url,
+            "submit_button_text": submit_button_text,
+            "server_data": definition_data,
+            "form_title": form_title,
+            "is_add_form": False,
+            "cancel_url": request.url_for("ui_root"),
+            "mcpo_settings": mcpo_settings,
+        },
+    )
 
 @router.post("/servers/{server_id}/edit", name="ui_update_server")
 async def handle_update_server_form(
@@ -189,7 +175,7 @@ async def handle_update_server_form(
     final_args = processed_args
     final_env_vars = processed_env_vars
     error_msg: Optional[str] = None
-    current_command, final_args = _deadapt_windows_command(current_command, final_args)
+    current_command, final_args = config_service.deadapt_windows_command(current_command, final_args)
 
     if server_type == 'stdio':
         current_url = None
@@ -215,12 +201,17 @@ async def handle_update_server_form(
     submit_button_text = "Update Definition"
 
     if error_msg:
-        return templates.TemplateResponse("edit_server_page.html", {
-            "request": request, "action_url": action_url, "submit_button_text": submit_button_text,
-            "server_data": form_data_on_error, "form_title": form_title, "is_add_form": False,
-            "error": error_msg, "cancel_url": request.url_for("ui_root"),
-            "mcpo_settings": mcpo_settings # Pass settings
-            }, status_code=400)
+        return templates.TemplateResponse(
+            request=request,
+            name="edit_server_page.html",
+            context={
+                "action_url": action_url, "submit_button_text": submit_button_text,
+                "server_data": form_data_on_error, "form_title": form_title, "is_add_form": False,
+                "error": error_msg, "cancel_url": request.url_for("ui_root"),
+                "mcpo_settings": mcpo_settings,
+            },
+            status_code=400,
+        )
     try:
         definition_in = ServerDefinitionUpdate(
             name=name, server_type=server_type, is_enabled=is_enabled, command=current_command,
@@ -228,32 +219,47 @@ async def handle_update_server_form(
         )
         updated = config_service.update_server_definition(db=db, server_id=server_id, definition_in=definition_in)
         if not updated:
-            return templates.TemplateResponse("edit_server_page.html", {
-                "request": request, "action_url": action_url, "submit_button_text": submit_button_text,
-                "server_data": form_data_on_error, "form_title": f"Editing '{name}' (Not Found)",
-                "is_add_form": False, "error": "Server definition not found for update.",
-                "cancel_url": request.url_for("ui_root"),
-                "mcpo_settings": mcpo_settings # Pass settings
-                }, status_code=404)
+            return templates.TemplateResponse(
+                request=request,
+                name="edit_server_page.html",
+                context={
+                    "action_url": action_url, "submit_button_text": submit_button_text,
+                    "server_data": form_data_on_error, "form_title": f"Editing '{name}' (Not Found)",
+                    "is_add_form": False, "error": "Server definition not found for update.",
+                    "cancel_url": request.url_for("ui_root"),
+                    "mcpo_settings": mcpo_settings,
+                },
+                status_code=404,
+            )
         redirect_url = str(request.url_for("ui_root")) + f"?update_success={quote(updated.name)}"
         return RedirectResponse(url=redirect_url, status_code=303)
     except (ValueError, ValidationError) as e:
         error_text = f"Failed to update: {str(e)}"
-        return templates.TemplateResponse("edit_server_page.html", {
-            "request": request, "action_url": action_url, "submit_button_text": submit_button_text,
-            "server_data": form_data_on_error, "form_title": form_title, "is_add_form": False,
-            "error": error_text, "cancel_url": request.url_for("ui_root"),
-            "mcpo_settings": mcpo_settings # Pass settings
-            }, status_code=400)
+        return templates.TemplateResponse(
+            request=request,
+            name="edit_server_page.html",
+            context={
+                "action_url": action_url, "submit_button_text": submit_button_text,
+                "server_data": form_data_on_error, "form_title": form_title, "is_add_form": False,
+                "error": error_text, "cancel_url": request.url_for("ui_root"),
+                "mcpo_settings": mcpo_settings,
+            },
+            status_code=400,
+        )
     except Exception as e:
         logger.error(f"Unexpected error updating server ID {server_id}: {e}", exc_info=True)
-        return templates.TemplateResponse("edit_server_page.html", {
-             "request": request, "action_url": action_url, "submit_button_text": submit_button_text,
-             "server_data": form_data_on_error, "form_title": f"Editing '{name}' (Server Error)",
-             "is_add_form": False, "error": "Unexpected server error.",
-             "cancel_url": request.url_for("ui_root"),
-             "mcpo_settings": mcpo_settings # Pass settings
-             }, status_code=500)
+        return templates.TemplateResponse(
+            request=request,
+            name="edit_server_page.html",
+            context={
+                "action_url": action_url, "submit_button_text": submit_button_text,
+                "server_data": form_data_on_error, "form_title": f"Editing '{name}' (Server Error)",
+                "is_add_form": False, "error": "Unexpected server error.",
+                "cancel_url": request.url_for("ui_root"),
+                "mcpo_settings": mcpo_settings,
+            },
+            status_code=500,
+        )
 
 @router.get("/servers/add", response_class=HTMLResponse, name="ui_add_servers_form")
 async def get_add_servers_page(
@@ -268,14 +274,17 @@ async def get_add_servers_page(
     single_add_action_url = request.url_for("ui_add_single_server")
     bulk_analyze_action_url = request.url_for("ui_analyze_bulk_servers")
     
-    return templates.TemplateResponse("add_servers_page.html", {
-        "request": request,
-        "single_add_action_url": single_add_action_url,
-        "bulk_analyze_action_url": bulk_analyze_action_url,
-        "single_server_form_data": single_server_form_data or {},
-        "single_server_error": single_server_error,
-        "mcpo_settings": mcpo_settings # Pass settings
-    })
+    return templates.TemplateResponse(
+        request=request,
+        name="add_servers_page.html",
+        context={
+            "single_add_action_url": single_add_action_url,
+            "bulk_analyze_action_url": bulk_analyze_action_url,
+            "single_server_form_data": single_server_form_data or {},
+            "single_server_error": single_server_error,
+            "mcpo_settings": mcpo_settings,
+        },
+    )
 
 @router.post("/servers/add_single", name="ui_add_single_server")
 async def handle_add_single_server_form(
@@ -305,7 +314,7 @@ async def handle_add_single_server_form(
     final_env_vars = processed_env_vars
     final_url = url if url and url.strip() else None
     error_msg: Optional[str] = None
-    final_command, final_args = _deadapt_windows_command(final_command, final_args)
+    final_command, final_args = config_service.deadapt_windows_command(final_command, final_args)
 
     if server_type == 'stdio':
         final_url = None
@@ -325,13 +334,18 @@ async def handle_add_single_server_form(
 
     if error_msg:
         logger.warning(f"Validation error adding server '{name}': {error_msg}")
-        return templates.TemplateResponse("add_servers_page.html", {
-            "request": request, "single_add_action_url": single_add_action_url,
-            "bulk_analyze_action_url": bulk_analyze_action_url,
-            "single_server_form_data": form_data_on_error,
-            "single_server_error": error_msg,
-            "mcpo_settings": mcpo_settings # Pass settings
-            }, status_code=400)
+        return templates.TemplateResponse(
+            request=request,
+            name="add_servers_page.html",
+            context={
+                "single_add_action_url": single_add_action_url,
+                "bulk_analyze_action_url": bulk_analyze_action_url,
+                "single_server_form_data": form_data_on_error,
+                "single_server_error": error_msg,
+                "mcpo_settings": mcpo_settings,
+            },
+            status_code=400,
+        )
     try:
         definition_in = ServerDefinitionCreate(
             name=name, server_type=server_type, is_enabled=is_enabled,
@@ -343,22 +357,32 @@ async def handle_add_single_server_form(
     except (ValueError, ValidationError) as e:
         error_text = f"Failed to add server: {str(e)}"
         logger.warning(f"Error adding server '{name}': {error_text}")
-        return templates.TemplateResponse("add_servers_page.html", {
-            "request": request, "single_add_action_url": single_add_action_url,
-            "bulk_analyze_action_url": bulk_analyze_action_url,
-            "single_server_form_data": form_data_on_error,
-            "single_server_error": error_text,
-            "mcpo_settings": mcpo_settings # Pass settings
-            }, status_code=400)
+        return templates.TemplateResponse(
+            request=request,
+            name="add_servers_page.html",
+            context={
+                "single_add_action_url": single_add_action_url,
+                "bulk_analyze_action_url": bulk_analyze_action_url,
+                "single_server_form_data": form_data_on_error,
+                "single_server_error": error_text,
+                "mcpo_settings": mcpo_settings,
+            },
+            status_code=400,
+        )
     except Exception as e:
         logger.error(f"Unexpected error adding server '{name}': {e}", exc_info=True)
-        return templates.TemplateResponse("add_servers_page.html", {
-             "request": request, "single_add_action_url": single_add_action_url,
-             "bulk_analyze_action_url": bulk_analyze_action_url,
-             "single_server_form_data": form_data_on_error,
-             "single_server_error": "Unexpected server error during addition.",
-             "mcpo_settings": mcpo_settings # Pass settings
-             }, status_code=500)
+        return templates.TemplateResponse(
+            request=request,
+            name="add_servers_page.html",
+            context={
+                "single_add_action_url": single_add_action_url,
+                "bulk_analyze_action_url": bulk_analyze_action_url,
+                "single_server_form_data": form_data_on_error,
+                "single_server_error": "Unexpected server error during addition.",
+                "mcpo_settings": mcpo_settings,
+            },
+            status_code=500,
+        )
 
 @router.post("/servers/analyze-bulk", response_class=HTMLResponse, name="ui_analyze_bulk_servers")
 async def handle_analyze_bulk_servers(
@@ -386,12 +410,16 @@ async def handle_analyze_bulk_servers(
     # mcpo_settings is not strictly needed by _bulk_add_preview.html itself,
     # but if it included other partials that extended base.html, it would be.
     # For safety or future-proofing, it could be passed, but currently not required by the partial alone.
-    return templates.TemplateResponse("_bulk_add_preview.html", {
-        "request": request, "analysis": analysis_result, "parsing_errors": parsing_errors,
-        "serialized_valid_servers": serialized_valid_servers,
-        "confirm_action_url": request.url_for("ui_confirm_bulk_add")
-        # "mcpo_settings": config_service.load_mcpo_settings() # If _bulk_add_preview.html ever needs it for base
-    })
+    return templates.TemplateResponse(
+        request=request,
+        name="_bulk_add_preview.html",
+        context={
+            "analysis": analysis_result,
+            "parsing_errors": parsing_errors,
+            "serialized_valid_servers": serialized_valid_servers,
+            "confirm_action_url": request.url_for("ui_confirm_bulk_add"),
+        },
+    )
 
 @router.post("/servers/confirm-bulk-add", name="ui_confirm_bulk_add")
 async def handle_confirm_bulk_add(
