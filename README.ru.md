@@ -114,12 +114,6 @@ docker compose up -d --build
 
 Открой в браузере **`http://localhost:8083/ui`**. Все данные (база SQLite, настройки, сгенерированная конфигурация и логи) сохраняются в папке `./data`.
 
-Либо используй готовый образ с Docker Hub:
-
-```bash
-docker pull daswer123/mcpo-control-panel:latest
-```
-
 ### Вариант 2: `uv` или `pip` (Python 3.11+)
 
 ```bash

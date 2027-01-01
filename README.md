@@ -114,12 +114,6 @@ docker compose up -d --build
 
 Open **`http://localhost:8083/ui`** in your browser. Data (SQLite DB, settings, generated config, logs) persists in `./data`.
 
-Or pull the published image:
-
-```bash
-docker pull daswer123/mcpo-control-panel:latest
-```
-
 ### Option 2: `uv` or `pip` (Python 3.11+)
 
 ```bash
