@@ -1,219 +1,173 @@
-[English](README.md) | [Русский](README_RU.md)
+<p align="center">
+  <strong>English</strong> | <a href="README.ru.md">Русский</a>
+</p>
 
-# MCPO Control Panel
+<h1 align="center">MCPO Control Panel</h1>
 
-![](https://badge.mcpx.dev?type=server 'MCP Server') 
+<p align="center">
+  <strong>Visual cockpit for <a href="https://github.com/open-webui/mcpo">mcpo</a> (MCP-to-OpenAPI Proxy) — manage servers, inspect live tools, and keep your proxy alive without touching JSON by hand.</strong>
+</p>
 
-[DeepWiki](https://deepwiki.com/daswer123/mcpo-control-panel)
+<p align="center">
+  <img src="https://img.shields.io/badge/version-0.2.0-2563eb?style=flat-square" alt="Version 0.2.0">
+  <img src="https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/docker-ready-2496ed?style=flat-square&logo=docker&logoColor=white" alt="Docker Ready">
+  <img src="https://img.shields.io/badge/air--gapped-offline%20ready-10b981?style=flat-square" alt="Air-gapped Ready">
+  <img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT License">
+  <a href="https://deepwiki.com/daswer123/mcpo-control-panel"><img src="https://img.shields.io/badge/DeepWiki-docs-0ea5e9?style=flat-square" alt="DeepWiki"></a>
+</p>
 
+<p align="center">
+  <img src="docs/assets/dashboard.png" alt="MCPO Control Panel Dashboard" width="100%">
+</p>
 
-A web-based control panel designed to simplify the management of [MCP-to-OpenAPI (`mcpo`)](https://github.com/open-webui/mcpo) instances and their server configurations. It provides a user-friendly UI and an API for interacting with `mcpo`.
+---
 
-## Demo
+| | | |
+| :--- | :--- | :--- |
+| **[One-Click Fleet Control](#one-click-fleet-control)**<br>Toggle MCP servers on/off, regenerate config, and restart `mcpo` in one click. | **[Smart Bulk JSON Import](#smart-bulk-json-import)**<br>Paste any Claude/Cursor/MCP JSON — preview valid, duplicate, and broken entries first. | **[Dual Mode: UI or Raw JSON](#dual-mode-ui-or-raw-json)**<br>Let the database drive your config or flip to Manual Mode for full raw JSON control. |
+| **[100% Air-Gapped Ready](#100-air-gapped-ready)**<br>Zero external CDNs, bundled fonts/JS, and pre-installed offline health-check server. | **[Self-Healing Health Checks](#self-healing-health-checks)**<br>Grace-period-aware probes that wait for slow MCP servers before restarting anything. | **[Quick Start](#quick-start)**<br>Up and running in 30 seconds via Docker Compose, `uv`, or `pip`. |
 
-https://github.com/user-attachments/assets/dc3f11de-82f6-42ee-a72f-7181c9af0f45
+---
 
-![image](https://github.com/user-attachments/assets/64ad95ad-4ea8-44d8-a935-bac98b866760)
+## One-Click Fleet Control
 
-![image](https://github.com/user-attachments/assets/49c22169-09b1-440b-a662-41b3f7f11ae9)
+Running `mcpo` by hand means editing a fragile JSON file, restarting the daemon in a terminal, hunting down why one server broke startup, and repeating every time you want to test a single tool.
 
-![image](https://github.com/user-attachments/assets/6ee9aed8-ea60-48fa-adb6-e93066120bd7)
+MCPO Control Panel turns that loop into a single screen:
 
-![image](https://github.com/user-attachments/assets/9c82d141-e8cd-4dc5-890e-d271ddb94b77)
+| Before (hand-edited `mcpo`) | With MCPO Control Panel |
+| :--- | :--- |
+| Edit JSON by hand, hope no trailing comma breaks startup | Toggle any `stdio`, `sse`, or `streamable_http` server with a switch |
+| Kill and restart `mcpo` from SSH after every tweak | Hit **Apply & Restart** — config is rebuilt and `mcpo` reloads cleanly |
+| Copy-paste `cmd /c npx ...` hacks between Windows and Linux | Auto-strips Windows wrappers on import and exports Windows-ready configs on demand |
+| Guess which OpenAPI endpoints are actually live | Open **Available Tools** to inspect live methods and copy base URLs in one click |
 
+---
 
-## Key Features
+## Smart Bulk JSON Import
 
-*   **Server Definition Management:**
-    *   Create, Read, Update, and Delete server definitions (for `stdio`, `sse`, `streamable_http` types).
-    *   Easily toggle servers as enabled/disabled for inclusion in the `mcpo` configuration.
-    *   Intuitive forms for specifying commands, arguments, environment variables, and URLs.
-*   **Bulk Server Operations:**
-    *   Add multiple server definitions at once by pasting JSON content.
-    *   Supports various JSON formats (object with `mcpServers`, direct name-to-config map, list of server objects).
-    *   Two-step bulk add process:
-        1.  **Analyze:** Preview valid new servers, existing ones, and invalid entries from your JSON.
-        2.  **Confirm:** Add only the validated new servers to the database.
-    *   Automatic de-adaptation of Windows-specific commands (e.g., `cmd /c npx ...` -> `npx ...`).
-*   **MCPO Process Control:**
-    *   Start, stop, and restart the `mcpo` process directly from the UI.
-    *   View the real-time status of the `mcpo` process (Running, Stopped, Error).
-    *   "Apply and Restart" functionality: Generates the `mcpo` configuration from current server definitions and then restarts `mcpo`.
-*   **Log Viewing:**
-    *   Display the latest logs from the `mcpo` process log file.
-    *   Configurable auto-refresh for logs.
-    *   Manual refresh and auto-scroll options.
-*   **MCPO Settings Configuration:**
-    *   Manage `mcpo` startup parameters (port, API key usage, config file path, log file path).
-    *   Configure UI behavior (log refresh interval).
-    *   Setup and manage health check parameters for `mcpo`.
-*   **Tool Aggregation & Viewing:**
-    *   Dynamically fetches and displays a list of available tools (server paths and summaries) from a running `mcpo` instance by querying its OpenAPI specifications.
-    *   Provides the base URL for constructing tool invocation links.
-*   **Health Checks & Auto-Restart:**
-    *   Background health monitoring of the `mcpo` process using a built-in echo server.
-    *   Configurable check interval, failure attempts, and retry delays.
-    *   Optional automatic restart of `mcpo` if health checks fail consecutively.
-*   **Dynamic Configuration Generation:**
-    *   Generates the `mcp_generated_config.json` file for `mcpo` based on enabled server definitions.
-    *   Provides options to download the standard configuration or a Windows-adapted version (which wraps commands like `npx`, `uvx`, `docker` with `cmd /c ...`).
-*   **Modern Web UI:**
-    *   Built with FastAPI, Jinja2 templates, and HTMX for a responsive and dynamic user experience.
-    *   Utilizes Materialize CSS for styling.
-    *   Persistent storage using an SQLite database (via SQLModel).
+Already have a `claude_desktop_config.json` or a pile of MCP snippets? Paste them straight into **Add Servers**.
 
-## Bundled Dependencies
+The importer accepts `{"mcpServers": {...}}`, direct name-to-config maps, single objects, or lists — then runs a **two-step safety preview** before touching your database:
 
-To enhance reliability and enable deployment in offline or air-gapped environments, the MCPO Control Panel now bundles its core external frontend assets:
-*   **Materialize CSS & JavaScript**
-*   **Google Material Icons (font and CSS)**
-*   **htmx.org JavaScript**
+1. **Analyze** — separates valid new servers, already-existing names, and malformed entries with clear error messages.
+2. **Confirm** — adds only the clean, validated servers and automatically de-adapts Windows commands (`cmd /c npx -y ...` → `npx ...`).
 
-This means the application does not rely on external CDNs for these resources, ensuring it remains fully functional without internet access after initial installation.
+<p align="center">
+  <img src="docs/assets/add-servers.png" alt="Add Servers and Bulk JSON Import" width="100%">
+</p>
 
-## Installation
+---
 
-It's recommended to use `uv` for installation if available, as it's generally faster.
+## Dual Mode: UI or Raw JSON
 
-### Method 1: Using uv (Recommended)
+Need custom fields that standard forms don't expose (like `alwaysAllow`, `autoApprove`, or experimental keys)?
+
+Flip **Manual Configuration Mode** right on the dashboard. The panel switches into an in-browser JSON editor with validation, reload, copy, reset, and download — and never overwrites your file on restart. Switch back to **Automated Mode** whenever you want database-driven management again.
+
+---
+
+## 100% Air-Gapped Ready
+
+Built for internal networks and isolated corporate environments where outbound internet access is blocked:
+
+* **Zero external CDNs** — Materialize CSS/JS, Material Icons font, and HTMX are bundled locally.
+* **Offline health checks** — `echo-mcp-server-for-testing` is pre-installed in the package and Docker image and invoked directly without `uvx` network lookups.
+* **Reverse proxy friendly** — honors `X-Forwarded-Proto` and `X-Forwarded-Host` via `ProxyHeadersMiddleware`, with configurable `root_path` for subpath deployments (e.g. `https://example.com/mcpmanager/`).
+
+---
+
+## Everything Else You Expect (Yes, It's Built In)
+
+No filler paragraphs — just the daily essentials already wired up:
+
+| | | | |
+| :--- | :--- | :--- | :--- |
+| Live `mcpo` log viewer | Configurable auto-refresh | One-click OpenAPI Swagger links | Bearer API key toggle |
+| Public Base URL override | Windows config export (`cmd /c`) | SQLite persistence (zero setup) | Mobile-responsive UI |
+
+---
+
+## Self-Healing Health Checks
+
+Background monitoring verifies that `mcpo` is actually responding — not just sitting as a zombie process.
+
+* **Startup Grace Period** (default `60s`, configurable in Settings or via `MCPO_STARTUP_GRACE_PERIOD_SECONDS`): gives slow-starting MCP servers plenty of time to connect before the first probe fires, preventing premature `SIGTERM` restart loops.
+* **Tunable thresholds**: configure check interval, consecutive failure attempts, retry delay, and optional auto-restart directly from **MCPO Settings**.
+
+<p align="center">
+  <img src="docs/assets/settings.png" alt="MCPO Settings and Health Check Configuration" width="100%">
+</p>
+
+---
+
+## Quick Start
+
+### Option 1: Docker Compose (Recommended)
 
 ```bash
-uv pip install mcpo-control-panel
+git clone https://github.com/daswer123/mcpo-control-panel.git
+cd mcpo-control-panel
+docker compose up -d --build
 ```
 
-### Method 2: Using pip (Traditional)
+Open **`http://localhost:8083/ui`** in your browser. Data (SQLite DB, settings, generated config, logs) persists in `./data`.
 
-### Prerequisites
-
-*   Python 3.11 or higher.
+Or pull the published image:
 
 ```bash
+docker pull daswer123/mcpo-control-panel:latest
+```
+
+### Option 2: `uv` or `pip` (Python 3.11+)
+
+```bash
+# With uv (fastest)
+uv pip install mcpo-control-panel
+
+# Or with pip
 pip install mcpo-control-panel
 ```
 
-### Method 3: From Source (for development)
-
-1.  Clone the repository:
-    ```bash
-    git clone https://github.com/daswer123/mcpo-control-panel.git
-    cd mcpo-control-panel
-    ```
-2.  Install in editable mode (this will also install dependencies):
-    ```bash
-    pip install -e .
-    ```
-    
-    ### Method 4: Using Docker
-    
-    You can also run the MCPO Control Panel using Docker. This is a convenient way to run the application in an isolated environment.
-    
-    1.  **Pull the ready-made image from Docker Hub:**
-        ```bash
-        docker pull daswer123/mcpo-control-panel:latest
-        ```
-    
-    2.  **Or build the Docker image yourself:**
-        Ensure you have [`Dockerfile`](Dockerfile:1) and [`docker-compose.yml`](docker-compose.yml:1) in your project root.
-        ```bash
-        docker compose build
-        ```
-    
-    3.  **Run the application using Docker Compose:**
-        ```bash
-        docker compose up
-        ```
-        This will start the MCPO Control Panel, and it will be accessible at `http://localhost:8083/ui` by default. The data will be persisted in a `./data` volume on your host machine.
-    
-        You can customize the port and data directory in the [`docker-compose.yml`](docker-compose.yml:1) file if needed. Environment variables like `MCPO_MANAGER_HOST`, `MCPO_MANAGER_PORT`, and `MCPO_MANAGER_DATA_DIR` are also respected by the Docker container.
-
-## Running the Application
-
-Once installed, you can run the MCPO Control Panel.
-
-**Using `python -m` (works with `pip` or `uv` installations):**
+Run the panel:
 
 ```bash
-python -m mcpo_control_panel [OPTIONS]
+mcpo-control-panel --host 0.0.0.0 --port 8083 --config-dir ./data
+# or
+python -m mcpo_control_panel --host 0.0.0.0 --port 8083 --config-dir ./data
 ```
 
-**Using the installed script (if your Python scripts directory is in PATH):**
+### Option 3: Zero-Install Tryout with `uvx`
 
 ```bash
-mcpo-control-panel [OPTIONS]
+uvx --with mcpo-control-panel python -m mcpo_control_panel --host 127.0.0.1 --port 8083
 ```
 
-**Common Options:**
+---
 
-*   `--host TEXT`: Host to bind the server to. (Default: `127.0.0.1`)
-    *   Environment variable: `MCPO_MANAGER_HOST`
-*   `--port INTEGER`: Port to bind the server to. (Default: `8083`)
-    *   Environment variable: `MCPO_MANAGER_PORT`
-*   `--workers INTEGER`: Number of Uvicorn workers. (Default: `1`)
-    *   Environment variable: `MCPO_MANAGER_WORKERS`
-*   `--reload`: Enable auto-reload (for development).
-*   `--config-dir TEXT`: Directory for storing MCPO manager data (SQLite database, PID files, generated configs, settings).
-    *   Default: `~/.mcpo_manager_data` (e.g., `C:\Users\YourUser\.mcpo_manager_data` on Windows or `/home/youruser/.mcpo_manager_data` on Linux).
-    *   Environment variable: `MCPO_MANAGER_DATA_DIR`
+## CLI Options & Environment Variables
 
-**Example:**
+| CLI Flag | Environment Variable | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--host` | `MCPO_MANAGER_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` in Docker) |
+| `--port` | `MCPO_MANAGER_PORT` | `8083` | Control Panel UI & API port |
+| `--workers` | `MCPO_MANAGER_WORKERS` | `1` | Uvicorn worker count |
+| `--config-dir` | `MCPO_MANAGER_DATA_DIR` | `~/.mcpo_manager_data` | Directory for SQLite DB, settings, configs, and logs |
+| `--reload` | — | `false` | Auto-reload for local development |
+| — | `MCPO_STARTUP_GRACE_PERIOD_SECONDS` | `60` | Seconds to wait after `mcpo` starts before health checks probe |
+| — | `MCPO_MANAGER_DB_ECHO` | `false` | Enable SQLAlchemy SQL query logging |
 
-```bash
-python -m mcpo_control_panel --port 8083 --reload --config-dir "/path/to/my/mcpo-data"
-```
+See [`.env.example`](.env.example) for a ready-to-copy template.
 
-**Example using `uvx` (executes the command in an isolated environment with the specified package):**
+### Reverse Proxy Notes
 
-This is particularly useful for quick runs or testing without altering your global/current environment.
+When running behind Nginx, Traefik, or Caddy with HTTPS:
+1. Forward `X-Forwarded-Proto` (`https`) and `X-Forwarded-Host`.
+2. If serving under a subpath (e.g. `/mcpmanager`), set `root_path` in `mcpo_manager_settings.json` to `/mcpmanager`.
 
-```bash
-uvx --with mcpo-control-panel python -m mcpo_control_panel --host 0.0.0.0 --port 8934 --config-dir test
-```
-
-Or using environment variables:
-
-```bash
-export MCPO_MANAGER_PORT=8083
-export MCPO_MANAGER_DATA_DIR="/path/to/my/mcpo-data"
-python -m mcpo_control_panel --reload
-```
-
-The application will create the specified `--config-dir` if it doesn't exist. All application data, including the SQLite database (`mcp_manager_data.db`), settings file (`mcpo_manager_settings.json`), generated MCPO configuration (`mcp_generated_config.json`), and the `mcpo` process PID file, will be stored in this directory.
-
-## Deployment Considerations
-
-### Reverse Proxy Configuration
-
-The MCPO Control Panel can be effectively run behind a reverse proxy. Here's how to configure it:
-
-*   **Proxy Headers:**
-    The application utilizes `ProxyHeadersMiddleware` from Uvicorn, which automatically respects `X-Forwarded-Proto` and `X-Forwarded-Host` headers. It's crucial to ensure your reverse proxy (e.g., Nginx, Apache, Traefik) is configured to pass these headers correctly.
-    *   `X-Forwarded-Proto`: This header should reflect the protocol used by the client to connect to the proxy. If SSL termination occurs at the proxy (i.e., clients connect via HTTPS), the proxy must set `X-Forwarded-Proto: https`.
-    *   `X-Forwarded-Host`: This header should reflect the original host requested by the client.
-
-*   **Base Path / Subpath (`root_path`):**
-    If the MCPO Control Panel is served under a specific subpath of a domain (e.g., `https://example.com/mcpmanager/`), you need to configure the `root_path` setting within the application.
-    *   This setting is available on the "MCPO Settings" page in the UI.
-    *   Set `root_path` to the subpath, including the leading slash (e.g., `/mcpmanager`).
-    *   If the application is served at the root of a domain (e.g., `https://mcp.example.com/` or `http://localhost:8083/`), the `root_path` setting should be left empty (which is its default value).
-
-    The application uses this `root_path` to correctly generate all internal links and serve static assets.
-
-**General Proxy Reminder:** Always ensure your reverse proxy is configured to set `X-Forwarded-Proto` and `X-Forwarded-Host` headers appropriately and to correctly proxy WebSocket connections if any part of the application were to use them (though MCPO Control Panel primarily uses HTTP/HTMX).
-
-### Accessing the UI
-
-Once the server is running, open your web browser and navigate to:
-
-`http://<host>:<port>/ui`
-
-For example, if running with default settings: `http://127.0.0.1:8083/ui`
-
-## Configuration
-
-Most configurations for the `mcpo` process itself (like its port, whether it uses an API key, log file paths) and for the UI (like log auto-refresh settings, health check parameters) are managed through the web interface on the "MCPO Settings" page.
-
-These settings are saved to `mcpo_manager_settings.json` within the `MCPO_MANAGER_DATA_DIR_EFFECTIVE` (the directory specified by `--config-dir` or its default).
+---
 
 ## License
 
-This project is licensed under the MIT License 
+Released under the [MIT License](LICENSE).
